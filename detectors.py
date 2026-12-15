@@ -402,21 +402,52 @@ def detect_env(text: str) -> List[Finding]:
 # One-time codes (2FA / OTP / verification codes in emails and SMS)
 # ---------------------------------------------------------------------------
 
-_OTP_RE = re.compile(r"(?<![\d.:/\-])(\d{4,8})(?![\d:/\-]|\.\d|\s*(?:ms|px|kb|mb|gb|%))")
+_OTP_RE = re.compile(
+    r"(?<![A-Za-z0-9_.:/\-])(\d{4,8})(?![A-Za-z0-9_:/\-]|\.\d|\s*(?:ms|px|kb|mb|gb|%))"
+)
 _OTP_CONTEXT = ("verification code", "verification", "code is", "code:", "your code",
-                "otp", "2fa", "one-time", "one time", "passcode", "security code",
-                "login code", "auth code", "confirm code", "confirmation code")
+                "otp", "totp", "hotp", "2fa", "one-time", "one time", "passcode",
+                "security code", "login code", "auth code", "confirm code",
+                "confirmation code")
+_OTP_CONTEXT_RE = re.compile(
+    "|".join(
+        rf"(?<![a-z0-9]){re.escape(k)}" + (r"(?![a-z0-9])" if k[-1].isalnum() else "")
+        for k in _OTP_CONTEXT
+    )
+)
 _OTP_NOT = ("error code", "status code", "exit code", "http", "port", "line ", "zip", "postal",
             "order", "invoice", "phone", "year", "version")
 
 
+def _has_otp_context(low: str, start: int, end: int) -> bool:
+    """Match an OTP context phrase inside ``low[start:end]`` without slicing words.
+
+    ``re.Pattern.search(s, pos, endpos)`` peeks before ``pos`` for lookbehind
+    but treats ``endpos`` as end-of-string for lookahead, so an alphanumeric
+    token straddling ``end`` (e.g. ``"2fa891"``) is rejected explicitly.
+    """
+    hit = _OTP_CONTEXT_RE.search(low, start, end)
+    if hit is None:
+        return False
+    if hit.end() == end < len(low) and low[end].isalnum() and low[end - 1].isalnum():
+        return False
+    return True
+
+
 def detect_otp(text: str) -> List[Finding]:
     out = []
+    low: Optional[str] = None
     for m in _OTP_RE.finditer(text):
-        before = text[max(0, m.start() - 60): m.start()].lower()
-        after = text[m.end(): m.end() + 30].lower()
-        ctx = before + " " + after
-        if any(k in ctx for k in _OTP_CONTEXT) and not any(k in before for k in _OTP_NOT):
+        if low is None:
+            low = text.lower()
+            if _OTP_CONTEXT_RE.search(low) is None:
+                return []
+        win_start = max(0, m.start() - 60)
+        win_end = min(len(low), m.end() + 30)
+        if (
+            _has_otp_context(low, win_start, m.start())
+            or _has_otp_context(low, m.end(), win_end)
+        ) and not any(k in low[win_start: m.start()] for k in _OTP_NOT):
             out.append(Finding("OTP", m.start(1), m.end(1), m.group(1), "medium", REDACT, "otp-context"))
     return out
 

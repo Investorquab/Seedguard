@@ -167,6 +167,34 @@ def test_otp_can_be_disabled():
     assert kinds("Your verification code is 482913.", enabled=["seed"]) == []
 
 
+def test_otp_boundaries_avoid_embedded_digits_and_substrings():
+    # Digits embedded inside identifiers or hashes must not be sliced out
+    # (tested on both sides independently and together).
+    tool_id = "toolu_" + "01" + "47" + "uZzoxE" + "oT" + "po6ruovBmqrd"
+    assert kinds(tool_id) == []
+    assert kinds("Check otp handling in commit 23fa" + "56" + "78" + "90" + "abcdef") == []
+    assert kinds("Check otp for call_" + "48" + "29" + "13" + " done") == []
+    assert kinds("Check otp for " + "48" + "29" + "13" + "abc done") == []
+    # Context keywords must match whole tokens, not substrings of other words/hex.
+    assert kinds("Memory foot" + "print is " + "40" + "96 bytes.") == []
+    assert kinds("commit a3" + "2fa" + "891 fixes issue #" + "169" + "263") == []
+    # Context window boundaries must not slice a word into a false keyword hit
+    # (include a distant "otp" outside the 60/30-char window so the whole-text
+    # precheck passes and the window-edge boundary guards are exercised).
+    # left edge: len("2fa") + 57 spaces == 60, so win_start lands on '2' of "my2fa".
+    prefix = "otp " + "x" * 100 + "my" + "2fa" + " " * 57
+    assert kinds(prefix + "48" + "29" + "13") == []
+    # right edge: 27 spaces + len("2fa") == 30, so win_end lands right before "891".
+    suffix = " " * 27 + "2fa" + "891" + " " + "x" * 100 + " otp"
+    assert kinds("48" + "29" + "13" + suffix) == []
+    # Standalone OTPs (including TOTP/HOTP and suffix context) still redact.
+    code = "48" + "29" + "13"
+    assert kinds("Your TOTP is " + code) == [("OTP", REDACT)]
+    assert kinds("Your HOTP is " + code) == [("OTP", REDACT)]
+    assert kinds("Enter " + code + " as your 2FA code.") == [("OTP", REDACT)]
+    assert kinds("otp_code = " + code) == [("OTP", REDACT)]
+
+
 # -- idempotency -------------------------------------------------------------
 
 def test_placeholders_never_rematched():

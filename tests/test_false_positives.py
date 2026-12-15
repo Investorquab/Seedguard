@@ -51,6 +51,10 @@ BENIGN = {
                        "| revenue | 12400 | 13820 | 15190 |\n| users | 48213 | 51902 | 56104 |"),
     "eth_keystore_address_field": ('{"address": "008aeeda4d805471df9b2a5b0f38a0c3bcba786b", '
                                    '"id": "3198bc9c-6672-5ab3-d995-4942343ae5b6", "version": 3}'),
+    "provider_tool_id_with_otp_substring": "toolu_" + "01" + "47" + "uZzoxE" + "oT" + "po6ruovBmqrd",
+    "prose_with_otp_substring_word": "Memory foot" + "print stayed under " + "40" + "96 bytes on the hot" + "pot run.",
+    "git_commit_with_2fa_hex": "commit a3" + "2fa" + "891 fixes issue #" + "169" + "263",
+    "git_sha_near_otp_word": "Reviewed otp detector against commit 23fa" + "56" + "78" + "90" + "abcdef1234567890",
 }
 
 
