@@ -3,6 +3,27 @@
 All notable changes to Seedguard are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Provider tool-call ids are not rewritten.** `SKIP_KEYS` skipped the OpenAI Chat
+  Completions ids (`id`, `tool_call_id`) but not Anthropic Messages `tool_use_id`,
+  OpenAI Responses `call_id` or AWS Bedrock Converse `toolUseId`, so `redact_obj`
+  scanned those values as text. A random tool id that held digits and an accidental
+  `oTp` was rewritten to an OTP placeholder, which breaks Anthropic's
+  `^[a-zA-Z0-9_-]+$` id pattern and made every later request in the session fail with
+  HTTP 400. The three keys are now skipped (a key-name skip at any depth, like `id`
+  and `tool_call_id`).
+- **The one-time-code detector no longer slices digits out of longer tokens.** A code
+  is a standalone 4–8 digit run. A run that is followed directly by an ASCII letter
+  (`123456abc`), or that comes after six or more ASCII letters, digits, underscores
+  or hyphens (the tail of a tool id, UUID or commit hash), is not a code. Shorter
+  prefixes still separate a code, so a JSON escape (`\n`, `\u200b`), an ANSI colour
+  code, or `OTP` glued to the digits does not hide it. Text flattened from HTML
+  without separators (`123456This code expires`, `Verification123456`) is therefore
+  no longer detected. Context words, windows and the veto list are unchanged.
+
 ## [0.1.2] — 2026-11-10
 
 Fixes from the second Nous Research catalog review (delta from `28c7a8dc`).

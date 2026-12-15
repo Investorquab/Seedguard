@@ -21,7 +21,11 @@ from .vault import DEFAULT_SESSION, Vault, placeholder
 # Keys in a provider request whose values must never be rewritten: transport
 # settings, auth headers, tool schemas, ids.
 SKIP_KEYS = frozenset({
-    "model", "tools", "tool_choice", "id", "tool_call_id", "type", "role", "name",
+    "model", "tools", "tool_choice", "id", "tool_call_id",
+    # Provider-generated tool ids across Anthropic Messages, OpenAI Responses,
+    # and AWS Bedrock Converse wire formats.
+    "tool_use_id", "call_id", "toolUseId",
+    "type", "role", "name",
     "response_format", "stream", "stream_options", "temperature", "top_p", "max_tokens",
     "max_output_tokens", "max_completion_tokens", "extra_headers", "headers", "extra_body",
     "api_key", "base_url", "timeout", "reasoning", "reasoning_effort", "parallel_tool_calls",

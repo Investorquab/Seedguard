@@ -167,6 +167,80 @@ def test_otp_can_be_disabled():
     assert kinds("Your verification code is 482913.", enabled=["seed"]) == []
 
 
+OTP_CODE = "48" + "29" + "13"
+
+
+def test_otp_ignores_digits_inside_longer_tokens():
+    # A provider tool id with digits and an accidental "oTp", ids and hashes
+    # that end in digits, and digits followed by letters are not codes, even
+    # with "otp" or "2fa" nearby.
+    tool_id = "toolu_" + "01" + "93" + "kQmXaE" + "oT" + "pw3nRb7LdYhZ"
+    assert kinds(tool_id) == []
+    assert kinds("toolu_" + "01" + "QmX" + OTP_CODE + "KbZ" + "oT" + "pw3nR") == []  # upper case both sides
+    assert kinds("resp_" + "0b" + "2fa" + "9c1e7d" + "48" + "21") == []  # id that ends in digits
+    assert kinds("3198bc9c-6672-2fab-d995-9c1e" + "74" + "82" + "91" + "38") == []  # UUID that ends in digits
+    assert kinds("Check otp handling in commit 23fa" + "56" + "78" + "90" + "abcdef") == []
+    assert kinds("Check otp for " + OTP_CODE + "abc done") == []
+    assert kinds("Check otp for " + OTP_CODE + "Z done") == []
+    assert kinds("Check otp for abcdef" + OTP_CODE + " done") == []
+    # A digit run longer than eight characters is not a code in any script, and
+    # neither is a run shorter than four.
+    assert kinds("verification " + "".join(str(i % 10) for i in range(9))) == []
+    assert kinds("verification " + "".join(chr(0xFF10 + i % 10) for i in range(12))) == []
+    assert kinds("verification 9" + "14") == []
+
+
+def test_otp_token_prefix_limit_is_six_characters():
+    # Five characters before the digits still separate them, six do not.
+    assert kinds("otp abcde" + OTP_CODE) == [("OTP", REDACT)]
+    assert kinds("otp abcdef" + OTP_CODE) == []
+    assert kinds("otp ABCDEF" + OTP_CODE) == []
+    assert kinds("otp abc_e" + OTP_CODE) == [("OTP", REDACT)]
+    assert kinds("otp abc_ef" + OTP_CODE) == []
+    # The prefix is any ASCII letter, not only hex digits.
+    assert kinds("otp ghijkl" + OTP_CODE) == []
+    assert kinds("otp call_xyzwvu" + OTP_CODE) == []
+    # Non-ASCII letters never count: six Cyrillic letters before, or Japanese after.
+    assert kinds("otp " + "\u0436" * 6 + OTP_CODE) == [("OTP", REDACT)]
+    assert kinds("otp " + OTP_CODE + "\u3067\u3059") == [("OTP", REDACT)]
+
+
+OTP_REAL_SHAPES = {
+    "plain": "Your verification code is {c}.",
+    "colon": "otp: {c}",
+    "html": "<p>Your OTP is <b>{c}</b></p>",
+    "suffix_context": "Enter {c} as your 2FA code.",
+    "glued_prefix": "OTP{c}",
+    "underscore_prefix": "otp_{c}",
+    "underscore_markdown": "Your code is _{c}_",
+    "percent_encoded_newline": "code is%0A{c}",
+    "quoted_printable": "otp=3D{c}",
+    "ansi_bold": "otp \x1b[1m{c}\x1b[0m",
+    "ansi_bold_escaped": "otp \\u001b[1m{c}",
+}
+
+
+@pytest.mark.parametrize("name", sorted(OTP_REAL_SHAPES))
+def test_standalone_otp_is_still_redacted(name):
+    assert kinds(OTP_REAL_SHAPES[name].format(c=OTP_CODE)) == [("OTP", REDACT)]
+
+
+def test_otp_after_a_json_escape_is_still_redacted():
+    # Tool results arrive as JSON text: a code on its own line follows "\n", and
+    # json.dumps writes a non-ASCII separator as \uXXXX ending in a hex letter.
+    body = "Hi,\n\nYour verification code is:\n\n" + OTP_CODE + "\n\nIt expires in 10 minutes."
+    text = json.dumps({"body": body})
+    assert "\\n" + OTP_CODE in text  # the code really follows an escape
+    assert kinds(text) == [("OTP", REDACT)]
+    assert kinds(json.dumps(json.dumps(body))) == [("OTP", REDACT)]  # escaped twice
+    assert kinds(json.dumps("otp:\t" + OTP_CODE)) == [("OTP", REDACT)]
+    assert kinds(json.dumps("otp\r\n" + OTP_CODE)) == [("OTP", REDACT)]
+    for sep in ("\u200b", "\u202f", "\u201c", "\uff1a"):
+        escaped = json.dumps("Your verification code is" + sep + OTP_CODE)
+        assert "\\u" in escaped
+        assert [f.value for f in detect_all(escaped)] == [OTP_CODE]  # exactly the code
+
+
 # -- idempotency -------------------------------------------------------------
 
 def test_placeholders_never_rematched():
