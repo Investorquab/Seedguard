@@ -67,6 +67,25 @@ SCRIPT = textwrap.dedent(r'''
 
     status = handler("status")
     assert SEED not in status and KEY not in status and "EVM_KEY_" in status
+
+    # Provider tool-correlation ids survive both middleware layers intact while
+    # secrets inside tool results are still redacted.
+    tid = "sk-ant-" + "A" * 24
+    anth_req = {
+        "model": "claude-sonnet",
+        "messages": [
+            {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "t", "input": {}}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": f"private key {KEY}"}]},
+        ],
+    }
+    r_anth = apply_llm_request_middleware(anth_req, session_id="s")
+    assert r_anth.changed
+    assert r_anth.payload["messages"][1]["content"][0]["tool_use_id"] == tid
+    assert KEY not in r_anth.payload["messages"][1]["content"][0]["content"]
+    sent_anth = {}
+    run_llm_execution_middleware(anth_req, lambda q: sent_anth.setdefault("q", q), original_request=anth_req)
+    assert sent_anth["q"]["messages"][1]["content"][0]["tool_use_id"] == tid
+    assert KEY not in sent_anth["q"]["messages"][1]["content"][0]["content"]
     print("INTEGRATION_OK")
 ''')
 

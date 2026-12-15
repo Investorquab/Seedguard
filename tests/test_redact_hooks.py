@@ -186,3 +186,15 @@ def test_callbacks_accept_unknown_kwargs(rt):
             fn(request={"messages": []}, next_call=lambda r: r, future_field=1)
         else:
             fn(future_field=1)
+
+
+def test_one_time_code_in_a_json_tool_result_is_redacted(rt):
+    # An e-mail tool returns JSON text; the code sits on its own line after "\\n".
+    import json
+
+    code = "48" + "29" + "13"
+    body = "Hi,\n\nYour verification code is:\n\n" + code + "\n\nIt expires in 10 minutes."
+    result = json.dumps({"messages": [{"subject": "Sign-in code", "body": body}]})
+    assert "\\n" + code in result
+    out = build_callbacks(rt)["transform_tool_result"](result=result, tool_name="mail_read")
+    assert out is not None and code not in out

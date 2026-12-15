@@ -402,7 +402,15 @@ def detect_env(text: str) -> List[Finding]:
 # One-time codes (2FA / OTP / verification codes in emails and SMS)
 # ---------------------------------------------------------------------------
 
-_OTP_RE = re.compile(r"(?<![\d.:/\-])(\d{4,8})(?![\d:/\-]|\.\d|\s*(?:ms|px|kb|mb|gb|%))")
+# A code is a standalone 4-8 digit run, not digits inside a longer token. A run
+# that is followed directly by an ASCII letter (``123456abc``), or that sits
+# after six or more ASCII letters, digits, underscores or hyphens (the tail of a
+# provider tool id, a UUID or a commit hash), is skipped. Shorter prefixes still
+# count as separators, so a JSON escape (``\n``, ``\u200b``), an ANSI colour code
+# or ``OTP`` glued to the digits does not hide a real code.
+_OTP_RE = re.compile(
+    r"(?<![\d.:/\-])(?<![A-Za-z0-9_\-]{6})(\d{4,8})(?![\dA-Za-z:/\-]|\.\d|\s*(?:ms|px|kb|mb|gb|%))"
+)
 _OTP_CONTEXT = ("verification code", "verification", "code is", "code:", "your code",
                 "otp", "2fa", "one-time", "one time", "passcode", "security code",
                 "login code", "auth code", "confirm code", "confirmation code")
